@@ -1,0 +1,63 @@
+import { HttpException } from "@nestjs/common";
+import type { Problem } from "@eventhub/contracts";
+import {
+  AuthenticationRequired,
+  EventCancelled,
+  EventNotFound,
+  InvalidCursor,
+  OrderAlreadyCancelled,
+  OrderNotFound,
+  RequestValidationFailed,
+  SeatAlreadyHeld,
+  SeatNotFound,
+  ValidationIssue,
+} from "./domain-errors";
+
+export type ProblemBody = Problem & { errors?: ValidationIssue[] };
+
+/** Чиста функція: переклад помилки на мову HTTP. Тестується без сервера. */
+export function toProblem(err: unknown): ProblemBody {
+  if (err instanceof RequestValidationFailed) {
+    return {
+      type: "/errors/invalid-query",
+      title: "Некоректний параметр запиту",
+      status: 400,
+      detail: err.issues.map((i) => `${i.field}: ${i.message}`).join("; "),
+      errors: err.issues,
+    };
+  }
+  if (err instanceof InvalidCursor) {
+    return { type: "/errors/invalid-cursor", title: "Некоректний курсор", status: 400, detail: err.message };
+  }
+  if (err instanceof AuthenticationRequired) {
+    return { type: "/errors/unauthorized", title: "Потрібна автентифікація", status: 401, detail: err.message };
+  }
+  if (err instanceof EventNotFound) {
+    return { type: "/errors/not-found", title: "Подію не знайдено", status: 404, detail: err.message };
+  }
+  if (err instanceof OrderNotFound) {
+    return { type: "/errors/not-found", title: "Замовлення не знайдено", status: 404, detail: err.message };
+  }
+  if (err instanceof SeatNotFound) {
+    return { type: "/errors/not-found", title: "Місце не знайдено", status: 404, detail: err.message };
+  }
+  if (err instanceof SeatAlreadyHeld) {
+    return { type: "/errors/seat-held", title: "Місце вже утримується", status: 409, detail: err.message };
+  }
+  if (err instanceof OrderAlreadyCancelled) {
+    return { type: "/errors/order-already-cancelled", title: "Замовлення вже скасовано", status: 409, detail: err.message };
+  }
+  if (err instanceof EventCancelled) {
+    return { type: "/errors/event-cancelled", title: "Подію скасовано", status: 422, detail: err.message };
+  }
+  if (err instanceof HttpException) {
+    const status = err.getStatus();
+    return {
+      type: status === 404 ? "/errors/not-found" : "about:blank",
+      title: status === 404 ? "Ресурс не знайдено" : "Помилка запиту",
+      status,
+      detail: err.message,
+    };
+  }
+  return { type: "about:blank", title: "Внутрішня помилка сервера", status: 500 };
+}
