@@ -128,6 +128,15 @@ pnpm --filter api-gateway dev
 мок-сервера Prism, а не проти `api-gateway` — у цьому й полягає сенс
 підходу design-first.
 
+## Фронтенд проти власного бекенду
+
+У `apps/web/.env.local` замініть адресу на `VITE_API_URL=http://127.0.0.1:3000`
+і перезапустіть dev-сервер. Перевірка пагінації:
+
+```bash
+node apps/api-gateway/scripts/walk-catalog.mjs
+```
+
 ## Перевірка бекенду
 
 ```bash
