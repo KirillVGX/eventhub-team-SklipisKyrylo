@@ -26,17 +26,14 @@ export async function fetchEvent(eventId: string): Promise<Event> {
   return data;
 }
 
-// Автентифікація поки заглушка: усі відвідувачі — один демонстраційний покупець.
-const auth = { Authorization: "Bearer demo-user" };
-
 export async function fetchFavorites(): Promise<string[]> {
-  const { data, error } = await api.GET("/favorites", { headers: auth });
+  const { data, error } = await api.GET("/favorites");
   if (error) throw error;
   return data.eventIds;
 }
 
 export async function setFavorite(eventId: string, favorite: boolean): Promise<void> {
-  const options = { params: { path: { eventId } }, headers: auth };
+  const options = { params: { path: { eventId } } };
   const { error } = favorite
     ? await api.PUT("/favorites/{eventId}", options)
     : await api.DELETE("/favorites/{eventId}", options);

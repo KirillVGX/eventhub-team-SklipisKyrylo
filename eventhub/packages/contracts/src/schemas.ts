@@ -9,6 +9,15 @@ const uuidLike = z
     "Очікується ідентифікатор у форматі UUID",
   );
 
+const email = z.string().trim().toLowerCase().email().max(254);
+
+// верхня межа пароля — захист від відмови в обслуговуванні: Argon2 повільний
+export const registerBody = z.object({ email, password: z.string().min(10).max(128) });
+export type RegisterBody = z.infer<typeof registerBody>;
+
+export const loginBody = z.object({ email, password: z.string().min(1).max(128) });
+export type LoginBody = z.infer<typeof loginBody>;
+
 export const listEventsQuery = z.object({
   city: z.string().trim().min(1).optional(),
   from: z.string().date().optional(),

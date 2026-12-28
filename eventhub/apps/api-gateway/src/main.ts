@@ -1,5 +1,6 @@
 import "reflect-metadata";
 import { NestFactory } from "@nestjs/core";
+import cookieParser from "cookie-parser";
 import { Logger } from "nestjs-pino";
 import { AppModule } from "./app.module";
 import { ZodValidationPipe } from "./common/validation/zod-validation.pipe";
@@ -9,6 +10,7 @@ async function bootstrap(): Promise<void> {
   const app = await NestFactory.create(AppModule, { bufferLogs: true });
   app.useLogger(app.get(Logger));
   app.enableShutdownHooks();
+  app.use(cookieParser()); // без цього req.cookies буде undefined
   app.useGlobalPipes(new ZodValidationPipe());
 
   // Дозволяємо запити з dev-сервера Vite.

@@ -59,6 +59,25 @@ export class OrderAlreadyCancelled extends DomainError {
   }
 }
 
+export class EmailTaken extends DomainError {
+  constructor() {
+    super("Користувач із такою поштою вже є");
+  }
+}
+
+// одна помилка і для невідомої пошти, і для невірного пароля
+export class InvalidCredentials extends DomainError {
+  constructor() {
+    super("Перевірте пошту та пароль");
+  }
+}
+
+export class InvalidRefreshToken extends DomainError {
+  constructor() {
+    super("Увійдіть знову");
+  }
+}
+
 export class SeatNotFound extends DomainError {
   constructor(readonly seatId: string) {
     super(`Місце ${seatId} не належить цій події`);

@@ -4,14 +4,14 @@ import type { Order } from "@eventhub/contracts";
 import { SeatAlreadyHeld, SeatNotFound } from "../common/problem/domain-errors";
 import { PrismaService } from "../prisma/prisma.service";
 
-export type StoredOrder = Order & { ownerId: string };
+export type StoredOrder = Order & { userId: string };
 
 type OrderRow = Prisma.OrderGetPayload<{ include: { seats: true } }>;
 
 function toStored(row: OrderRow): StoredOrder {
   return {
     id: row.id,
-    ownerId: row.ownerId,
+    userId: row.userId,
     eventId: row.eventId,
     seatIds: row.seats.map((s) => s.seatId),
     status: row.status.toLowerCase() as Order["status"],
@@ -25,7 +25,7 @@ export class OrderRepository {
   constructor(private readonly prisma: PrismaService) {}
 
   /** Утримує місця та створює замовлення в одній транзакції. */
-  async createHolding(ownerId: string, eventId: string, seatIds: string[]): Promise<StoredOrder> {
+  async createHolding(userId: string, eventId: string, seatIds: string[]): Promise<StoredOrder> {
     return this.prisma.$transaction(async (tx) => {
       const seats = await tx.seat.findMany({ where: { id: { in: seatIds }, eventId } });
       const missing = seatIds.find((id) => !seats.some((s) => s.id === id));
@@ -46,7 +46,7 @@ export class OrderRepository {
       });
       const order = await tx.order.create({
         data: {
-          ownerId,
+          userId,
           eventId,
           seats: { create: seats.map((s) => ({ seatId: s.id, priceCents: s.priceCents })) },
         },

@@ -5,6 +5,10 @@ import { z } from "zod";
 loadDotenv();
 
 const envSchema = z.object({
+  // секрет підпису access-токенів живе лише в .env
+  JWT_ACCESS_SECRET: z.string().min(32, "щонайменше 32 символи"),
+  JWT_ACCESS_TTL_SECONDS: z.coerce.number().int().positive().default(900),
+  REFRESH_TTL_DAYS: z.coerce.number().int().positive().default(30),
   // 1 — навмисно ламати збереження обраного, щоб перевірити відкат на фронтенді
   FAVORITES_FAIL: z.enum(["0", "1"]).default("0"),
   DATABASE_URL: z.string().url(), // без значення за замовчуванням

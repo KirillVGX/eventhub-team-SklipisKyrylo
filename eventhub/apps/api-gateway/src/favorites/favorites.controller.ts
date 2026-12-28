@@ -1,20 +1,16 @@
-import { Controller, Delete, Get, Headers, HttpCode, InternalServerErrorException, Param, Put } from "@nestjs/common";
+import { Controller, Delete, Get, HttpCode, InternalServerErrorException, Param, Put, UseGuards } from "@nestjs/common";
 import { EventIdParamDto } from "../catalog/catalog.dto";
 import { CatalogService } from "../catalog/catalog.service";
-import { AuthenticationRequired } from "../common/problem/domain-errors";
+import { CurrentUser } from "../auth/current-user.decorator";
+import { AuthUser, JwtAuthGuard } from "../auth/jwt-auth.guard";
 import { env } from "../config/env";
-
-function ownerFrom(authorization: string | undefined): string {
-  const token = authorization?.match(/^Bearer (.+)$/)?.[1];
-  if (!token) throw new AuthenticationRequired();
-  return token;
-}
 
 function failIfAsked(): void {
   if (env.FAVORITES_FAIL === "1") throw new InternalServerErrorException("Не вдалося зберегти обране");
 }
 
 @Controller("favorites")
+@UseGuards(JwtAuthGuard)
 export class FavoritesController {
   // домашнє завдання: обране зберігається в пам'яті
   private readonly favorites = new Map<string, Set<string>>();
@@ -22,14 +18,14 @@ export class FavoritesController {
   constructor(private readonly catalog: CatalogService) {}
 
   @Get()
-  list(@Headers("authorization") auth?: string): { eventIds: string[] } {
-    return { eventIds: [...(this.favorites.get(ownerFrom(auth)) ?? [])] };
+  list(@CurrentUser() user: AuthUser): { eventIds: string[] } {
+    return { eventIds: [...(this.favorites.get(user.id) ?? [])] };
   }
 
   @Put(":eventId")
   @HttpCode(204)
-  async add(@Param() params: EventIdParamDto, @Headers("authorization") auth?: string): Promise<void> {
-    const owner = ownerFrom(auth);
+  async add(@Param() params: EventIdParamDto, @CurrentUser() user: AuthUser): Promise<void> {
+    const owner = user.id;
     failIfAsked();
     await this.catalog.getOne(params.eventId);
     const set = this.favorites.get(owner) ?? new Set<string>();
@@ -38,8 +34,8 @@ export class FavoritesController {
 
   @Delete(":eventId")
   @HttpCode(204)
-  remove(@Param() params: EventIdParamDto, @Headers("authorization") auth?: string): void {
-    const owner = ownerFrom(auth);
+  remove(@Param() params: EventIdParamDto, @CurrentUser() user: AuthUser): void {
+    const owner = user.id;
     failIfAsked();
     this.favorites.get(owner)?.delete(params.eventId);
   }

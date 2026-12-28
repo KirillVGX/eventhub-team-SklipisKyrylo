@@ -1,5 +1,6 @@
 import "dotenv/config";
 import { PrismaClient } from "@prisma/client";
+import argon2 from "argon2";
 
 const prisma = new PrismaClient();
 
@@ -39,7 +40,21 @@ const FESTIVAL = ev("ea2"); // без нумерованих місць
 const CANCELLED = ev("ea5");
 const SEATS_PER_EVENT = 89;
 
+// демонстраційні облікові записи лише для локальної бази
+const DEMO_PASSWORD = "eventhub-demo-2026";
+const DEMO_USERS = [
+  { id: "018f2c1e-0e00-7c3d-9e1f-000000000001", email: "student@example.com" },
+  { id: "018f2c1e-0e00-7c3d-9e1f-000000000002", email: "seed-buyer@example.com" },
+];
+const BUYER = DEMO_USERS[1]!.id;
+
 async function main(): Promise<void> {
+  for (const u of DEMO_USERS) {
+    // сіль випадкова: однаковий пароль дає різні хеші
+    const passwordHash = await argon2.hash(DEMO_PASSWORD, { type: argon2.argon2id, memoryCost: 65536, timeCost: 3 });
+    await prisma.user.upsert({ where: { email: u.email }, update: { passwordHash }, create: { ...u, passwordHash } });
+  }
+
   for (const v of VENUES) {
     await prisma.venue.upsert({ where: { id: v.id }, update: v, create: v });
   }
@@ -79,7 +94,7 @@ async function main(): Promise<void> {
     const ids = Array.from({ length: count }, (_, i) => seatId(index, 80 + i));
     await prisma.order.create({
       data: {
-        ownerId: "seed-buyer",
+        userId: BUYER,
         eventId,
         status: "PAID",
         seats: { create: ids.map((id) => ({ seatId: id, priceCents: price })) },

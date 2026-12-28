@@ -2,7 +2,8 @@ import { titleOf } from "../catalog/states";
 import { useFavorite } from "./useFavorites";
 
 export function FavoriteButton({ eventId }: { eventId: string }) {
-  const { isFavorite, toggle, error } = useFavorite(eventId);
+  const { signedIn, isFavorite, toggle, error } = useFavorite(eventId);
+  if (!signedIn) return null;
 
   return (
     <>

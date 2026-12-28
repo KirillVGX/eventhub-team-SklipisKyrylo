@@ -2,9 +2,12 @@ import { HttpException } from "@nestjs/common";
 import type { Problem } from "@eventhub/contracts";
 import {
   AuthenticationRequired,
+  EmailTaken,
   EventCancelled,
   EventNotFound,
+  InvalidCredentials,
   InvalidCursor,
+  InvalidRefreshToken,
   OrderAlreadyCancelled,
   OrderNotFound,
   RequestValidationFailed,
@@ -31,6 +34,15 @@ export function toProblem(err: unknown): ProblemBody {
   }
   if (err instanceof AuthenticationRequired) {
     return { type: "/errors/unauthorized", title: "Потрібна автентифікація", status: 401, detail: err.message };
+  }
+  if (err instanceof EmailTaken) {
+    return { type: "/errors/email-taken", title: "Пошта вже зареєстрована", status: 409, detail: err.message };
+  }
+  if (err instanceof InvalidCredentials) {
+    return { type: "/errors/invalid-credentials", title: "Невірна пошта або пароль", status: 401, detail: err.message };
+  }
+  if (err instanceof InvalidRefreshToken) {
+    return { type: "/errors/invalid-refresh-token", title: "Сесію завершено", status: 401, detail: err.message };
   }
   if (err instanceof EventNotFound) {
     return { type: "/errors/not-found", title: "Подію не знайдено", status: 404, detail: err.message };

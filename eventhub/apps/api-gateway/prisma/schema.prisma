@@ -21,6 +21,37 @@ enum OrderStatus {
   CANCELLED
 }
 
+enum Role {
+  USER
+  ORGANIZER
+  ADMIN
+}
+
+model User {
+  id            String         @id @default(uuid(7)) @db.Uuid
+  email         String         @unique
+  passwordHash  String
+  role          Role           @default(USER)
+  createdAt     DateTime       @default(now()) @db.Timestamptz(3)
+  refreshTokens RefreshToken[]
+  orders        Order[]
+}
+
+model RefreshToken {
+  id        String    @id @default(uuid(7)) @db.Uuid
+  userId    String    @db.Uuid
+  familyId  String    @db.Uuid
+  tokenHash String    @unique
+  expiresAt DateTime  @db.Timestamptz(3)
+  usedAt    DateTime? @db.Timestamptz(3)
+  revokedAt DateTime? @db.Timestamptz(3)
+  createdAt DateTime  @default(now()) @db.Timestamptz(3)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([familyId])
+  @@index([userId])
+}
+
 model Venue {
   id     String  @id @default(uuid(7)) @db.Uuid
   name   String
@@ -65,14 +96,16 @@ model Seat {
 
 model Order {
   id        String      @id @default(uuid(7)) @db.Uuid
-  ownerId   String
+  userId    String      @db.Uuid
   eventId   String      @db.Uuid
   status    OrderStatus @default(PENDING)
   createdAt DateTime    @default(now()) @db.Timestamptz(3)
   event     Event       @relation(fields: [eventId], references: [id])
   seats     OrderSeat[]
+  user      User        @relation(fields: [userId], references: [id])
 
   @@index([eventId, status])
+  @@index([userId])
 }
 
 // Ціна зберігається на момент покупки: організатор може змінити Seat.priceCents

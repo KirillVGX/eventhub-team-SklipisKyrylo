@@ -11,4 +11,7 @@ export type Problem = components["schemas"]["Problem"];
 export type Order = components["schemas"]["Order"];
 export type OrderCreate = components["schemas"]["OrderCreate"];
 
+export type User = components["schemas"]["User"];
+export type AuthResponse = components["schemas"]["AuthResponse"];
+
 export * from "./schemas";

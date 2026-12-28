@@ -1,10 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { fetchFavorites, setFavorite } from "../../api/queries";
 import { favoriteKeys } from "../../api/queryKeys";
+import { useAuth } from "../auth/useAuth";
 
 export function useFavorite(eventId: string) {
   const queryClient = useQueryClient();
-  const { data = [] } = useQuery({ queryKey: favoriteKeys.all, queryFn: fetchFavorites });
+  const { user } = useAuth();
+  // обране є лише в того, хто увійшов
+  const { data = [] } = useQuery({ queryKey: favoriteKeys.all, queryFn: fetchFavorites, enabled: !!user });
   const isFavorite = data.includes(eventId);
 
   const mutation = useMutation({
@@ -25,5 +28,5 @@ export function useFavorite(eventId: string) {
     onSettled: () => queryClient.invalidateQueries({ queryKey: favoriteKeys.all }),
   });
 
-  return { isFavorite, toggle: () => mutation.mutate(!isFavorite), error: mutation.error };
+  return { signedIn: !!user, isFavorite, toggle: () => mutation.mutate(!isFavorite), error: mutation.error };
 }
