@@ -5,6 +5,8 @@ import { z } from "zod";
 loadDotenv();
 
 const envSchema = z.object({
+  // 1 — навмисно ламати збереження обраного, щоб перевірити відкат на фронтенді
+  FAVORITES_FAIL: z.enum(["0", "1"]).default("0"),
   DATABASE_URL: z.string().url(), // без значення за замовчуванням
   PRISMA_LOG: z.enum(["query", "off"]).default("off"),
   NODE_ENV: z.enum(["development", "production", "test"]).default("development"),

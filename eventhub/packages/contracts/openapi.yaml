@@ -205,6 +205,55 @@ paths:
                     title: Замовлення вже скасовано
                     status: 409
 
+  /favorites:
+    get:
+      operationId: listFavorites
+      tags: [favorites]
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200":
+          description: Ідентифікатори обраних подій
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [eventIds]
+                properties:
+                  eventIds:
+                    type: array
+                    items: { type: string, format: uuid }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /favorites/{eventId}:
+    parameters:
+      - { name: eventId, in: path, required: true,
+          schema: { type: string, format: uuid } }
+    put:
+      operationId: addFavorite
+      tags: [favorites]
+      security: [{ bearerAuth: [] }]
+      responses:
+        "204": { description: Додано в обране }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500":
+          description: Не вдалося зберегти
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+    delete:
+      operationId: removeFavorite
+      tags: [favorites]
+      security: [{ bearerAuth: [] }]
+      responses:
+        "204": { description: Прибрано з обраного }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "500":
+          description: Не вдалося зберегти
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+
 components:
   securitySchemes:
     bearerAuth: { type: http, scheme: bearer }

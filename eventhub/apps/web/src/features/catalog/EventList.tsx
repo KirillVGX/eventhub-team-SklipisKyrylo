@@ -1,44 +1,47 @@
-import { useEffect, useState } from "react";
-import type { Event } from "@eventhub/contracts";
-import { api } from "../../api/client";
+import { useInfiniteQuery } from "@tanstack/react-query";
+import { Link, useLocation } from "react-router-dom";
+import { fetchEvents } from "../../api/queries";
+import { eventKeys, type CatalogFilters } from "../../api/queryKeys";
+import { FavoriteButton } from "../favorites/FavoriteButton";
+import { EmptyState, ErrorState, EventListSkeleton } from "./states";
 
-type State =
-  | { kind: "loading" }
-  | { kind: "error"; message: string }
-  | { kind: "ready"; events: Event[] };
+export function EventList({ filters, onReset }: { filters: CatalogFilters; onReset?: () => void }) {
+  const { search } = useLocation();
+  const { data, isPending, isError, error, refetch, fetchNextPage, hasNextPage, isFetchingNextPage } =
+    useInfiniteQuery({
+      queryKey: eventKeys.list(filters),
+      queryFn: ({ pageParam }) => fetchEvents(filters, pageParam),
+      initialPageParam: undefined as string | undefined,
+      getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
+    });
 
-export function EventList() {
-  const [state, setState] = useState<State>({ kind: "loading" });
+  // чотири стани: завантаження, помилка, порожньо, дані
+  if (isPending) return <EventListSkeleton />;
+  if (isError && !data) return <ErrorState error={error} onRetry={() => void refetch()} />;
 
-  useEffect(() => {
-    api
-      .GET("/events", { params: { query: { limit: 20 } } })
-      .then(({ data, error }) => {
-        if (error) {
-          setState({ kind: "error", message: error.title });
-          return;
-        }
-        setState({ kind: "ready", events: data.items });
-      })
-      .catch(() => {
-        setState({ kind: "error", message: "Сервер недоступний" });
-      });
-  }, []);
-
-  if (state.kind === "loading") return <p>Завантаження…</p>;
-  if (state.kind === "error") return <p role="alert">{state.message}</p>;
-  if (state.events.length === 0) return <p>Подій поки немає.</p>;
+  const events = data.pages.flatMap((page) => page.items);
+  if (events.length === 0) return <EmptyState onReset={onReset} />;
 
   return (
-    <ul className="event-list">
-      {state.events.map((e) => (
-        <li key={e.id}>
-          <strong>{e.title}</strong> — {e.venue.city},{" "}
-          {new Date(e.startsAt).toLocaleString("uk-UA")}
-          {" · від "}
-          {(e.minPrice.amount / 100).toFixed(2)} грн
-        </li>
-      ))}
-    </ul>
+    <>
+      <ul className="event-list">
+        {events.map((e) => (
+          <li key={e.id}>
+            <Link to={`/events/${e.id}`} state={{ search }}>
+              <strong>{e.title}</strong>
+            </Link>{" "}
+            — {e.venue.city}, {new Date(e.startsAt).toLocaleString("uk-UA")}
+            {" · від "}
+            {(e.minPrice.amount / 100).toFixed(2)} грн
+            <FavoriteButton eventId={e.id} />
+          </li>
+        ))}
+      </ul>
+      {hasNextPage && (
+        <button className="more" disabled={isFetchingNextPage} onClick={() => void fetchNextPage()}>
+          {isFetchingNextPage ? "Завантаження…" : "Показати ще"}
+        </button>
+      )}
+    </>
   );
 }
