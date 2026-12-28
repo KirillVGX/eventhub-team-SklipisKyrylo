@@ -1,0 +1,123 @@
+generator client {
+  provider        = "prisma-client-js"
+  // include виконується одним SQL-запитом із JOIN
+  previewFeatures = ["relationJoins"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum SeatStatus {
+  FREE
+  HELD
+  SOLD
+}
+
+enum OrderStatus {
+  PENDING
+  PAID
+  CANCELLED
+}
+
+enum Role {
+  USER
+  ORGANIZER
+  ADMIN
+}
+
+model User {
+  id            String         @id @default(uuid(7)) @db.Uuid
+  email         String         @unique
+  passwordHash  String
+  role          Role           @default(USER)
+  createdAt     DateTime       @default(now()) @db.Timestamptz(3)
+  refreshTokens RefreshToken[]
+  orders        Order[]
+}
+
+model RefreshToken {
+  id        String    @id @default(uuid(7)) @db.Uuid
+  userId    String    @db.Uuid
+  familyId  String    @db.Uuid
+  tokenHash String    @unique
+  expiresAt DateTime  @db.Timestamptz(3)
+  usedAt    DateTime? @db.Timestamptz(3)
+  revokedAt DateTime? @db.Timestamptz(3)
+  createdAt DateTime  @default(now()) @db.Timestamptz(3)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([familyId])
+  @@index([userId])
+}
+
+model Venue {
+  id     String  @id @default(uuid(7)) @db.Uuid
+  name   String
+  city   String
+  events Event[]
+
+  @@index([city])
+}
+
+model Event {
+  id             String    @id @default(uuid(7)) @db.Uuid
+  title          String
+  description    String?
+  startsAt       DateTime  @db.Timestamptz(3)
+  minPriceCents  Int
+  currency       String    @default("UAH") @db.Char(3)
+  availableSeats Int       @default(0)
+  cancelledAt    DateTime? @db.Timestamptz(3)
+  venueId        String    @db.Uuid
+  createdAt      DateTime  @default(now()) @db.Timestamptz(3)
+  venue          Venue     @relation(fields: [venueId], references: [id])
+  seats          Seat[]
+  orders         Order[]
+
+  @@index([startsAt, id])
+  @@index([venueId])
+}
+
+model Seat {
+  id         String      @id @default(uuid(7)) @db.Uuid
+  eventId    String      @db.Uuid
+  rowLabel   String
+  number     Int
+  priceCents Int
+  status     SeatStatus  @default(FREE)
+  event      Event       @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  orders     OrderSeat[]
+
+  @@unique([eventId, rowLabel, number])
+  @@index([eventId, status])
+}
+
+model Order {
+  id        String      @id @default(uuid(7)) @db.Uuid
+  userId    String      @db.Uuid
+  eventId   String      @db.Uuid
+  status    OrderStatus @default(PENDING)
+  createdAt DateTime    @default(now()) @db.Timestamptz(3)
+  event     Event       @relation(fields: [eventId], references: [id])
+  seats     OrderSeat[]
+  user      User        @relation(fields: [userId], references: [id])
+
+  @@index([eventId, status])
+  @@index([userId])
+}
+
+// Ціна зберігається на момент покупки: організатор може змінити Seat.priceCents
+// пізніше, а сума вже оформленого замовлення змінюватися не повинна.
+model OrderSeat {
+  orderId    String @db.Uuid
+  seatId     String @db.Uuid
+  priceCents Int
+  currency   String @default("UAH") @db.Char(3)
+  order      Order  @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  seat       Seat   @relation(fields: [seatId], references: [id])
+
+  @@id([orderId, seatId])
+  @@index([seatId])
+}

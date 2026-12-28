@@ -1,0 +1,13 @@
+packages:
+  - "apps/*"
+  - "packages/*"
+
+engineStrict: true
+
+allowBuilds:
+  argon2: true # нативний модуль хешування паролів
+  "@prisma/client": true # генерує клієнт під час установки
+  "@prisma/engines": true
+  prisma: true           # завантажує рушій запитів
+  esbuild: true          # потрібен Vite для збірки фронтенду
+  "@scarf/scarf": false  # телеметрія
