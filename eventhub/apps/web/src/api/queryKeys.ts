@@ -22,3 +22,12 @@ export const organizerKeys = {
 export const favoriteKeys = {
   all: ["favorites"] as const,
 };
+
+export const seatKeys = {
+  map: (eventId: string) => ["events", "seats", eventId] as const,
+};
+
+export const orderKeys = {
+  all: ["orders"] as const,
+  detail: (orderId: string) => ["orders", orderId] as const,
+};

@@ -13,18 +13,19 @@ import {
   EmailTaken,
   EventCancelled,
   EventNotFound,
+  IdempotencyKeyReused,
+  OrderStateConflict,
+  SeatsUnavailable,
+  TicketLimitExceeded,
   InvalidCredentials,
   InvalidCursor,
   InvalidRefreshToken,
-  OrderAlreadyCancelled,
   OrderNotFound,
   RequestValidationFailed,
-  SeatAlreadyHeld,
-  SeatNotFound,
   ValidationIssue,
 } from "./domain-errors";
 
-export type ProblemBody = Problem & { errors?: ValidationIssue[] };
+export type ProblemBody = Problem & { errors?: ValidationIssue[]; seatIds?: string[] };
 
 /** Чиста функція: переклад помилки на мову HTTP. Тестується без сервера. */
 export function toProblem(err: unknown): ProblemBody {
@@ -76,20 +77,23 @@ export function toProblem(err: unknown): ProblemBody {
   if (err instanceof GoogleAlreadyLinked) {
     return { type: "/errors/google-already-linked", title: "Google-акаунт уже зайнятий", status: 409, detail: err.message };
   }
+  if (err instanceof SeatsUnavailable) {
+    return { type: "/errors/seats-unavailable", title: "Місця вже зайняті", status: 409, detail: err.message, seatIds: err.seatIds };
+  }
+  if (err instanceof OrderStateConflict) {
+    return { type: "/errors/order-state", title: "Замовлення вже не можна змінити", status: 409, detail: err.message };
+  }
+  if (err instanceof IdempotencyKeyReused) {
+    return { type: "/errors/idempotency-key-reused", title: "Ключ ідемпотентності вже використано", status: 422, detail: err.message };
+  }
+  if (err instanceof TicketLimitExceeded) {
+    return { type: "/errors/ticket-limit", title: "Перевищено ліміт квитків", status: 422, detail: err.message };
+  }
   if (err instanceof EventNotFound) {
     return { type: "/errors/not-found", title: "Подію не знайдено", status: 404, detail: err.message };
   }
   if (err instanceof OrderNotFound) {
     return { type: "/errors/not-found", title: "Замовлення не знайдено", status: 404, detail: err.message };
-  }
-  if (err instanceof SeatNotFound) {
-    return { type: "/errors/not-found", title: "Місце не знайдено", status: 404, detail: err.message };
-  }
-  if (err instanceof SeatAlreadyHeld) {
-    return { type: "/errors/seat-held", title: "Місце вже утримується", status: 409, detail: err.message };
-  }
-  if (err instanceof OrderAlreadyCancelled) {
-    return { type: "/errors/order-already-cancelled", title: "Замовлення вже скасовано", status: 409, detail: err.message };
   }
   if (err instanceof EventCancelled) {
     return { type: "/errors/event-cancelled", title: "Подію скасовано", status: 422, detail: err.message };

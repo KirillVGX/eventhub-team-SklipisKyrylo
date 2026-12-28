@@ -19,6 +19,8 @@ enum OrderStatus {
   PENDING
   PAID
   CANCELLED
+  EXPIRED
+  REFUNDED
 }
 
 enum Role {
@@ -105,37 +107,49 @@ model Seat {
   number     Int
   priceCents Int
   status     SeatStatus  @default(FREE)
+  // до якого моменту діє резерв
+  holdExpiresAt DateTime? @db.Timestamptz(3)
   event      Event       @relation(fields: [eventId], references: [id], onDelete: Cascade)
-  orders     OrderSeat[]
+  orderItems OrderItem[]
 
   @@unique([eventId, rowLabel, number])
   @@index([eventId, status])
+  @@index([status, holdExpiresAt]) // під запит прибиральника
 }
 
 model Order {
-  id        String      @id @default(uuid(7)) @db.Uuid
-  userId    String      @db.Uuid
-  eventId   String      @db.Uuid
-  status    OrderStatus @default(PENDING)
-  createdAt DateTime    @default(now()) @db.Timestamptz(3)
-  event     Event       @relation(fields: [eventId], references: [id])
-  seats     OrderSeat[]
-  user      User        @relation(fields: [userId], references: [id])
+  id             String      @id @default(uuid(7)) @db.Uuid
+  userId         String      @db.Uuid
+  eventId        String      @db.Uuid
+  status         OrderStatus @default(PENDING)
+  totalCents     Int
+  currency       String      @default("UAH") @db.Char(3)
+  holdExpiresAt  DateTime    @db.Timestamptz(3)
+  idempotencyKey String?
+  createdAt      DateTime    @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime    @default(now()) @updatedAt @db.Timestamptz(3)
+  user           User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  event          Event       @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  items          OrderItem[]
 
+  // ключ унікальний у межах покупця, а не глобально
+  @@unique([userId, idempotencyKey])
+  @@index([status, holdExpiresAt])
+  @@index([userId, createdAt])
   @@index([eventId, status])
-  @@index([userId])
 }
 
-// Ціна зберігається на момент покупки: організатор може змінити Seat.priceCents
-// пізніше, а сума вже оформленого замовлення змінюватися не повинна.
-model OrderSeat {
-  orderId    String @db.Uuid
-  seatId     String @db.Uuid
+// Ціна зберігається на момент покупки. Одне місце — не більше одного ДІЙСНОГО замовлення:
+// частковий унікальний індекс OrderItem_seatId_key (WHERE "releasedAt" IS NULL) створює міграція,
+// бо Prisma такого в схемі описати не вміє.
+model OrderItem {
+  id         String    @id @default(uuid(7)) @db.Uuid
+  orderId    String    @db.Uuid
+  seatId     String    @db.Uuid
   priceCents Int
-  currency   String @default("UAH") @db.Char(3)
-  order      Order  @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  seat       Seat   @relation(fields: [seatId], references: [id])
+  releasedAt DateTime? @db.Timestamptz(3) // коли позиція перестала тримати місце
+  order      Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  seat       Seat      @relation(fields: [seatId], references: [id], onDelete: Cascade)
 
-  @@id([orderId, seatId])
-  @@index([seatId])
+  @@index([orderId])
 }

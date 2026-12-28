@@ -56,8 +56,14 @@ export type EventIdParam = z.infer<typeof eventIdParam>;
 export const orderIdParam = z.object({ orderId: uuidLike });
 export type OrderIdParam = z.infer<typeof orderIdParam>;
 
-export const orderCreate = z.object({
+export const idempotencyKey = z.string().trim().min(8).max(200);
+
+export const createOrderBody = z.object({
   eventId: uuidLike,
-  seatIds: z.array(uuidLike).min(1),
+  seatIds: z
+    .array(uuidLike)
+    .min(1, "Оберіть хоча б одне місце")
+    .max(10, "Не більше десяти місць за раз")
+    .refine((ids) => new Set(ids).size === ids.length, { message: "Одне й те саме місце вказано двічі" }),
 });
-export type OrderCreateInput = z.infer<typeof orderCreate>;
+export type CreateOrderBody = z.infer<typeof createOrderBody>;

@@ -8,6 +8,9 @@ loadDotenv();
 const optional = z.string().optional().transform((v) => v || undefined);
 
 const envSchema = z.object({
+  ORDER_HOLD_MINUTES: z.coerce.number().int().positive().default(15),
+  SWEEPER_ENABLED: z.enum(["true", "false"]).default("true").transform((v) => v === "true"),
+  SWEEPER_BATCH: z.coerce.number().int().positive().default(200),
   GOOGLE_CLIENT_ID: optional,
   GOOGLE_CLIENT_SECRET: optional,
   GOOGLE_REDIRECT_URI: z.string().url().default("http://localhost:5173/api/auth/google/callback"),

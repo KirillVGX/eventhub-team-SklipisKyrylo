@@ -60,14 +60,14 @@ async function main(): Promise<void> {
   // користувачі створюються раніше за події: події посилаються на організатора
   const byEmail = async (email: string) => (await prisma.user.findUniqueOrThrow({ where: { email } })).id;
   const organizers = [await byEmail("organizer@example.com"), await byEmail("organizer2@example.com")];
-  const buyer = await byEmail("student@example.com");
+  const buyer = await byEmail("admin@example.com"); // студент лишається без квитків: діє ліміт
 
   for (const v of VENUES) {
     await prisma.venue.upsert({ where: { id: v.id }, update: v, create: v });
   }
 
-  // замовлення й місця перестворюються повністю
-  await prisma.order.deleteMany();
+  // спершу замовлення, потім місця
+  const removedOrders = await prisma.order.deleteMany({});
   await prisma.seat.deleteMany();
 
   for (const [index, [id, title, startsAt, venueId, price]] of EVENTS.entries()) {
@@ -105,7 +105,9 @@ async function main(): Promise<void> {
         userId: buyer,
         eventId,
         status: "PAID",
-        seats: { create: ids.map((id) => ({ seatId: id, priceCents: price })) },
+        totalCents: price * ids.length,
+        holdExpiresAt: new Date(),
+        items: { create: ids.map((id) => ({ seatId: id, priceCents: price })) },
       },
     });
     await prisma.seat.updateMany({ where: { id: { in: ids } }, data: { status: "SOLD" } });
@@ -113,7 +115,7 @@ async function main(): Promise<void> {
   }
 
   console.log(
-    `Створено ${await prisma.venue.count()} майданчиків, ${await prisma.event.count()} подій, ${await prisma.seat.count()} місць, ${await prisma.user.count()} користувачі`,
+    `Створено ${await prisma.venue.count()} майданчиків, ${await prisma.event.count()} подій, ${await prisma.seat.count()} місць, ${await prisma.user.count()} користувачі, видалено замовлень: ${removedOrders.count}`,
   );
 }
 

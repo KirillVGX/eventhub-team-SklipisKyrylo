@@ -8,6 +8,8 @@ import { CatalogPage } from "./features/catalog/CatalogPage";
 import { EventPage } from "./features/event/EventPage";
 import { EditEventPage } from "./features/organizer/EditEventPage";
 import { OrganizerPage } from "./features/organizer/OrganizerPage";
+import { MyOrdersPage } from "./features/orders/MyOrdersPage";
+import { OrderPage } from "./features/orders/OrderPage";
 
 export function App() {
   return (
@@ -29,6 +31,22 @@ export function App() {
           element={
             <RequireAuth>
               <MePage />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/orders"
+          element={
+            <RequireAuth>
+              <MyOrdersPage />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/orders/:orderId"
+          element={
+            <RequireAuth>
+              <OrderPage />
             </RequireAuth>
           }
         />

@@ -10,6 +10,7 @@ export function UserMenu() {
       {user ? (
         <>
           {user.role !== "user" && <Link to="/organizer">Кабінет організатора</Link>}
+          <Link to="/orders">Мої замовлення</Link>
           <Link to="/me">{user.email}</Link>
           <button onClick={() => void signOut()}>Вийти</button>
         </>

@@ -4,6 +4,7 @@ import { fetchEvent } from "../../api/queries";
 import { eventKeys } from "../../api/queryKeys";
 import { ErrorState, EventListSkeleton } from "../catalog/states";
 import { FavoriteButton } from "../favorites/FavoriteButton";
+import { BuySeats } from "../orders/BuySeats";
 
 export function EventPage() {
   const { eventId } = useParams<{ eventId: string }>();
@@ -31,6 +32,7 @@ export function EventPage() {
       ) : isError ? (
         <ErrorState error={error} onRetry={() => void refetch()} />
       ) : (
+        <>
         <article className="card">
           <h2>
             {data.title} <FavoriteButton eventId={data.id} />
@@ -43,6 +45,8 @@ export function EventPage() {
             Квитки від {(data.minPrice.amount / 100).toFixed(2)} грн · вільних місць: {data.availableSeats}
           </p>
         </article>
+        <BuySeats key={data.id} eventId={data.id} />
+        </>
       )}
     </>
   );

@@ -6,11 +6,11 @@ const prisma = new PrismaClient();
 
 const report = Prisma.sql`
   SELECT e."title",
-         count(os."seatId")::int             AS sold,
+         count(os."id")::int                 AS sold,
          coalesce(sum(os."priceCents"), 0)::int AS revenue_cents
   FROM "Event" e
   LEFT JOIN "Order" o      ON o."eventId" = e."id" AND o."status" = 'PAID'
-  LEFT JOIN "OrderSeat" os ON os."orderId" = o."id"
+  LEFT JOIN "OrderItem" os ON os."orderId" = o."id"
   GROUP BY e."id"
   ORDER BY revenue_cents DESC, e."title"`;
 

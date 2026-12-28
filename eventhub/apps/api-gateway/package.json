@@ -13,7 +13,8 @@
     "db:reset": "prisma migrate reset --force",
     "db:seed": "tsx prisma/seed.ts",
     "db:bench": "tsx prisma/bench.ts",
-    "db:report": "tsx prisma/report.ts"
+    "db:report": "tsx prisma/report.ts",
+    "race:test": "tsx scripts/race.ts"
   },
   "dependencies": {
     "@eventhub/contracts": "workspace:*",
@@ -21,6 +22,7 @@
     "@nestjs/core": "^11.1.0",
     "@nestjs/jwt": "^12.0.6",
     "@nestjs/platform-express": "^11.1.0",
+    "@nestjs/schedule": "^12.0.5",
     "@prisma/client": "^6.19.0",
     "argon2": "^0.45.3",
     "cookie-parser": "^1.4.7",

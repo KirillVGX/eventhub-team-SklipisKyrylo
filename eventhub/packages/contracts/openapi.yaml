@@ -108,52 +108,73 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
 
+  /events/{eventId}/seats:
+    get:
+      operationId: listSeats
+      summary: Карта місць події
+      tags: [catalog]
+      parameters:
+        - { name: eventId, in: path, required: true,
+            schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: Місця події
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SeatMap" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
   /orders:
+    get:
+      operationId: listMyOrders
+      tags: [orders]
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200":
+          description: Замовлення, найновіші першими
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Order" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
     post:
       operationId: createOrder
       tags: [orders]
       security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: Idempotency-Key, in: header, required: false,
+            schema: { type: string, minLength: 8, maxLength: 200 } }
       requestBody:
         required: true
         content:
           application/json:
-            schema: { $ref: "#/components/schemas/OrderCreate" }
+            schema: { $ref: "#/components/schemas/CreateOrderRequest" }
       responses:
+        "200":
+          description: Повтор із тим самим Idempotency-Key
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Order" }
         "201":
-          description: Замовлення створено, місця утримуються
+          description: Замовлення створено, місця зарезервовано
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Order" }
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
-        # 404: події з таким id не існує, повтор нічого не змінить
         "404": { $ref: "#/components/responses/NotFound" }
-        # 409: конфлікт із поточним станом; утримання може сплисти,
-        # тому повтор пізніше має сенс
         "409":
-          description: Місце вже утримує інший покупець
+          description: Хоча б одне місце вже зайняте
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
-              examples:
-                seatHeld:
-                  value:
-                    type: /errors/seat-held
-                    title: Місце вже утримується
-                    status: 409
-        # 422: запит правильний за формою, але виконати його неможливо;
-        # скасована подія не відновиться, повторювати не треба
         "422":
-          description: Подію скасовано організатором
+          description: Ключ використано з іншим тілом, перевищено ліміт або подію скасовано
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
-              examples:
-                eventCancelled:
-                  value:
-                    type: /errors/event-cancelled
-                    title: Подію скасовано
-                    status: 422
 
   /orders/{orderId}:
     parameters:
@@ -169,7 +190,6 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Order" }
-        "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/OrderNotFound" }
 
@@ -187,23 +207,13 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Order" }
-        "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
-        # Чуже замовлення дає 404, а не 403: так API не підтверджує,
-        # що замовлення з таким id існує
         "404": { $ref: "#/components/responses/OrderNotFound" }
-        # 409: поточний стан замовлення не дозволяє скасування
         "409":
-          description: Замовлення вже скасовано
+          description: Замовлення вже не PENDING
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
-              examples:
-                alreadyCancelled:
-                  value:
-                    type: /errors/order-already-cancelled
-                    title: Замовлення вже скасовано
-                    status: 409
 
   /favorites:
     get:
@@ -598,8 +608,53 @@ components:
         status:   { type: integer }
         detail:   { type: string }
         instance: { type: string }
+        seatIds:
+          type: array
+          items: { type: string, format: uuid }
 
-    OrderCreate:
+    Seat:
+      type: object
+      required: [id, rowLabel, number, price, available]
+      properties:
+        id:        { type: string, format: uuid }
+        rowLabel:  { type: string }
+        number:    { type: integer, minimum: 1 }
+        price:     { $ref: "#/components/schemas/Money" }
+        available: { type: boolean, description: Чи можна зараз це місце замовити }
+    SeatMap:
+      type: object
+      required: [eventId, seats]
+      properties:
+        eventId: { type: string, format: uuid }
+        seats:
+          type: array
+          items: { $ref: "#/components/schemas/Seat" }
+    OrderStatus:
+      type: string
+      enum: [PENDING, PAID, CANCELLED, EXPIRED, REFUNDED]
+    OrderItem:
+      type: object
+      required: [seatId, rowLabel, number, price]
+      properties:
+        seatId:   { type: string, format: uuid }
+        rowLabel: { type: string }
+        number:   { type: integer }
+        price:    { $ref: "#/components/schemas/Money" }
+    Order:
+      type: object
+      required: [id, eventId, status, total, holdExpiresAt, createdAt, items]
+      properties:
+        id:            { type: string, format: uuid }
+        eventId:       { type: string, format: uuid }
+        eventTitle:    { type: string }
+        status:        { $ref: "#/components/schemas/OrderStatus" }
+        total:         { $ref: "#/components/schemas/Money" }
+        holdExpiresAt: { type: string, format: date-time }
+        createdAt:     { type: string, format: date-time }
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/OrderItem" }
+    CreateOrderRequest:
       type: object
       required: [eventId, seatIds]
       properties:
@@ -607,20 +662,9 @@ components:
         seatIds:
           type: array
           minItems: 1
+          maxItems: 10
+          uniqueItems: true
           items: { type: string, format: uuid }
-    Order:
-      type: object
-      required: [id, eventId, seatIds, status, total, createdAt]
-      properties:
-        id:        { type: string, format: uuid }
-        eventId:   { type: string, format: uuid }
-        seatIds:
-          type: array
-          items: { type: string, format: uuid }
-        status:    { type: string, enum: [pending, paid, cancelled] }
-        total:     { $ref: "#/components/schemas/Money" }
-        createdAt: { type: string, format: date-time }
-
 
   responses:
     InvalidCredentials:

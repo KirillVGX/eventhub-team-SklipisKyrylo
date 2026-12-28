@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { AuthResponse, User } from "@eventhub/contracts";
 import { api, setAccessToken } from "../../api/client";
-import { authKeys, favoriteKeys } from "../../api/queryKeys";
+import { authKeys, favoriteKeys, orderKeys } from "../../api/queryKeys";
 
 // після F5 токена немає: запит дістане 401, а клієнт мовчки оновить його через cookie
 async function fetchMe(): Promise<User | null> {
@@ -18,6 +18,7 @@ export function useAuth() {
   function start(session: AuthResponse) {
     setAccessToken(session.accessToken);
     queryClient.removeQueries({ queryKey: favoriteKeys.all });
+    queryClient.removeQueries({ queryKey: orderKeys.all });
     queryClient.setQueryData(authKeys.me, session.user);
   }
 
@@ -25,6 +26,7 @@ export function useAuth() {
     setAccessToken(null);
     queryClient.setQueryData(authKeys.me, null);
     queryClient.removeQueries({ queryKey: favoriteKeys.all });
+    queryClient.removeQueries({ queryKey: orderKeys.all });
   }
 
   return {
