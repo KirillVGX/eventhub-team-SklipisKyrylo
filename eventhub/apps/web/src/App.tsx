@@ -1,25 +1,54 @@
-/**
- * Заготовка фронтенду EventHub.
- *
- * Лабораторна № 1, крок 5: замінити блок-заглушку на <EventList />
- * з features/catalog/EventList.tsx — компонент, який отримує дані
- * через типізований клієнт, згенерований зі специфікації OpenAPI.
- */
+import { Link, Route, Routes } from "react-router-dom";
+import { LoginPage } from "./features/auth/LoginPage";
+import { MePage } from "./features/auth/MePage";
+import { RequireAuth } from "./features/auth/RequireAuth";
+import { RequireRole } from "./features/auth/RequireRole";
+import { UserMenu } from "./features/auth/UserMenu";
+import { CatalogPage } from "./features/catalog/CatalogPage";
+import { EventPage } from "./features/event/EventPage";
+import { EditEventPage } from "./features/organizer/EditEventPage";
+import { OrganizerPage } from "./features/organizer/OrganizerPage";
+
 export function App() {
   return (
     <main className="page">
       <header className="page__header">
-        <h1>EventHub</h1>
+        <UserMenu />
+        <h1>
+          <Link to="/">EventHub</Link>
+        </h1>
         <p className="page__subtitle">Квитки на події</p>
       </header>
 
-      <section className="placeholder">
-        <h2>Каталог поки що порожній</h2>
-        <p>
-          Тут з&apos;явиться список подій із мок-сервера. Дивіться крок 5
-          лабораторної роботи № 1.
-        </p>
-      </section>
+      <Routes>
+        <Route path="/" element={<CatalogPage />} />
+        <Route path="/events/:eventId" element={<EventPage />} />
+        <Route path="/login" element={<LoginPage />} />
+        <Route
+          path="/me"
+          element={
+            <RequireAuth>
+              <MePage />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/organizer"
+          element={
+            <RequireRole roles={["organizer", "admin"]}>
+              <OrganizerPage />
+            </RequireRole>
+          }
+        />
+        <Route
+          path="/organizer/events/:eventId"
+          element={
+            <RequireRole roles={["organizer", "admin"]}>
+              <EditEventPage />
+            </RequireRole>
+          }
+        />
+      </Routes>
     </main>
   );
 }

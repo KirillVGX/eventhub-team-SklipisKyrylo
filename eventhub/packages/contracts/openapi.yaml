@@ -1,0 +1,671 @@
+openapi: 3.1.0
+info:
+  title: EventHub API
+  version: 0.1.0
+  description: Портал продажу квитків на події
+servers:
+  - url: http://localhost:4010
+    description: Мок-сервер Prism
+  - url: http://localhost:3000
+    description: Локальний api-gateway
+
+paths:
+  /events:
+    get:
+      operationId: listEvents
+      summary: Список подій із курсорною пагінацією
+      tags: [catalog]
+      parameters:
+        - name: city
+          in: query
+          schema: { type: string, examples: [Вінниця] }
+        - name: from
+          in: query
+          description: Події, що починаються не раніше цієї дати
+          schema: { type: string, format: date }
+        - name: to
+          in: query
+          description: Події, що починаються не пізніше цієї дати
+          schema: { type: string, format: date }
+        - name: q
+          in: query
+          description: Пошук за назвою події
+          schema: { type: string, minLength: 2, maxLength: 100 }
+        - name: cursor
+          in: query
+          description: Непрозорий курсор із попередньої відповіді
+          schema: { type: string }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 50, default: 20 }
+      responses:
+        "200":
+          description: Сторінка подій
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EventPage" }
+              examples:
+                filled:
+                  summary: Сторінка з подіями
+                  value:
+                    items:
+                      - id: 018f2c1e-4a7b-7c3d-9e1f-2a5b6c7d8e9f
+                        title: Симфонічний вечір
+                        startsAt: "2026-10-12T19:00:00Z"
+                        venue:
+                          id: 018f2c1e-0000-7c3d-9e1f-2a5b6c7d8e00
+                          name: Філармонія
+                          city: Вінниця
+                        minPrice: { amount: 25000, currency: UAH }
+                        availableSeats: 143
+                      - id: 018f2c1e-4a7b-7c3d-9e1f-2a5b6c7d8ea0
+                        title: Джазовий квартет
+                        startsAt: "2026-10-19T20:00:00Z"
+                        venue:
+                          id: 018f2c1e-0000-7c3d-9e1f-2a5b6c7d8e01
+                          name: Клуб «Підвал»
+                          city: Вінниця
+                        minPrice: { amount: 18000, currency: UAH }
+                        availableSeats: 12
+                    nextCursor: "MjAyNi0xMC0xOVQyMDowMDowMFo"
+                empty:
+                  summary: Порожній каталог
+                  value: { items: [], nextCursor: null }
+        "400":
+          $ref: "#/components/responses/BadRequest"
+
+  /events/{eventId}:
+    get:
+      operationId: getEvent
+      summary: Одна подія
+      tags: [catalog]
+      parameters:
+        - name: eventId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Подія
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Event" }
+              examples:
+                default:
+                  value:
+                    id: 018f2c1e-4a7b-7c3d-9e1f-2a5b6c7d8e9f
+                    title: Симфонічний вечір
+                    description: Програма з творів Лисенка та Дворжака
+                    startsAt: "2026-10-12T19:00:00Z"
+                    venue:
+                      id: 018f2c1e-0000-7c3d-9e1f-2a5b6c7d8e00
+                      name: Філармонія
+                      city: Вінниця
+                    minPrice: { amount: 25000, currency: UAH }
+                    availableSeats: 143
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /orders:
+    post:
+      operationId: createOrder
+      tags: [orders]
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/OrderCreate" }
+      responses:
+        "201":
+          description: Замовлення створено, місця утримуються
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Order" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        # 404: події з таким id не існує, повтор нічого не змінить
+        "404": { $ref: "#/components/responses/NotFound" }
+        # 409: конфлікт із поточним станом; утримання може сплисти,
+        # тому повтор пізніше має сенс
+        "409":
+          description: Місце вже утримує інший покупець
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+              examples:
+                seatHeld:
+                  value:
+                    type: /errors/seat-held
+                    title: Місце вже утримується
+                    status: 409
+        # 422: запит правильний за формою, але виконати його неможливо;
+        # скасована подія не відновиться, повторювати не треба
+        "422":
+          description: Подію скасовано організатором
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+              examples:
+                eventCancelled:
+                  value:
+                    type: /errors/event-cancelled
+                    title: Подію скасовано
+                    status: 422
+
+  /orders/{orderId}:
+    parameters:
+      - { name: orderId, in: path, required: true,
+          schema: { type: string, format: uuid } }
+    get:
+      operationId: getOrder
+      tags: [orders]
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200":
+          description: Замовлення
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Order" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/OrderNotFound" }
+
+  /orders/{orderId}/cancel:
+    parameters:
+      - { name: orderId, in: path, required: true,
+          schema: { type: string, format: uuid } }
+    post:
+      operationId: cancelOrder
+      tags: [orders]
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200":
+          description: Замовлення скасовано
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Order" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        # Чуже замовлення дає 404, а не 403: так API не підтверджує,
+        # що замовлення з таким id існує
+        "404": { $ref: "#/components/responses/OrderNotFound" }
+        # 409: поточний стан замовлення не дозволяє скасування
+        "409":
+          description: Замовлення вже скасовано
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+              examples:
+                alreadyCancelled:
+                  value:
+                    type: /errors/order-already-cancelled
+                    title: Замовлення вже скасовано
+                    status: 409
+
+  /favorites:
+    get:
+      operationId: listFavorites
+      tags: [favorites]
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200":
+          description: Ідентифікатори обраних подій
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [eventIds]
+                properties:
+                  eventIds:
+                    type: array
+                    items: { type: string, format: uuid }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /favorites/{eventId}:
+    parameters:
+      - { name: eventId, in: path, required: true,
+          schema: { type: string, format: uuid } }
+    put:
+      operationId: addFavorite
+      tags: [favorites]
+      security: [{ bearerAuth: [] }]
+      responses:
+        "204": { description: Додано в обране }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500":
+          description: Не вдалося зберегти
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+    delete:
+      operationId: removeFavorite
+      tags: [favorites]
+      security: [{ bearerAuth: [] }]
+      responses:
+        "204": { description: Прибрано з обраного }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "500":
+          description: Не вдалося зберегти
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+
+  /auth/register:
+    post:
+      operationId: register
+      tags: [auth]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RegisterRequest" }
+      responses:
+        "201":
+          description: Пара токенів (refresh лише в httpOnly cookie)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AuthResponse" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "409":
+          description: Пошта вже зареєстрована
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+
+  /auth/login:
+    post:
+      operationId: login
+      tags: [auth]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LoginRequest" }
+      responses:
+        "200":
+          description: Пара токенів (refresh лише в httpOnly cookie)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AuthResponse" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        # однакова відповідь на невідому пошту й невірний пароль
+        "401": { $ref: "#/components/responses/InvalidCredentials" }
+
+  /auth/refresh:
+    post:
+      operationId: refresh
+      tags: [auth]
+      responses:
+        "200":
+          description: Нова пара токенів
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AuthResponse" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /auth/logout:
+    post:
+      operationId: logout
+      tags: [auth]
+      responses:
+        "204": { description: Сесію відкликано }
+
+  /auth/logout-all:
+    post:
+      operationId: logoutAll
+      tags: [auth]
+      security: [{ bearerAuth: [] }]
+      responses:
+        "204":
+          description: Відкликано всі сесії користувача
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /auth/me:
+    get:
+      operationId: me
+      tags: [auth]
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200":
+          description: Поточний користувач
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/User" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /organizer/events:
+    get:
+      operationId: listOwnEvents
+      tags: [organizer]
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200":
+          description: Успіх
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OrganizerEventList" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403":
+          description: Роль не дозволяє
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+    post:
+      operationId: createEvent
+      tags: [organizer]
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/OrganizerEventCreate" }
+      responses:
+        "201":
+          description: Успіх
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Event" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403":
+          description: Роль не дозволяє
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "422":
+          description: Майданчика не існує
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+
+  /organizer/events/{eventId}:
+    parameters:
+      - { name: eventId, in: path, required: true,
+          schema: { type: string, format: uuid } }
+    get:
+      operationId: getOwnEvent
+      tags: [organizer]
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200":
+          description: Успіх
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Event" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403":
+          description: Роль не дозволяє
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "404":
+          description: Події немає або вона чужа
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+    patch:
+      operationId: updateEvent
+      tags: [organizer]
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/OrganizerEventUpdate" }
+      responses:
+        "200":
+          description: Успіх
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Event" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403":
+          description: Роль не дозволяє
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "404":
+          description: Події немає або вона чужа
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+
+  /admin/users/{userId}/role:
+    parameters:
+      - { name: userId, in: path, required: true,
+          schema: { type: string, format: uuid } }
+    patch:
+      operationId: changeRole
+      tags: [admin]
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RoleChange" }
+      responses:
+        "200":
+          description: Успіх
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/User" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403":
+          description: Роль не дозволяє
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "404":
+          description: Користувача немає
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+
+  /auth/google:
+    get:
+      operationId: googleStart
+      tags: [auth]
+      responses:
+        "302": { description: Перехід на сторінку згоди Google }
+
+  /auth/google/callback:
+    get:
+      operationId: googleCallback
+      tags: [auth]
+      responses:
+        "302": { description: Повернення на фронтенд }
+
+  /auth/google/link:
+    post:
+      operationId: googleLink
+      tags: [auth]
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200":
+          description: Успіх
+          content:
+            application/json:
+              schema: { type: object, required: [url], properties: { url: { type: string } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "503":
+          description: Google не налаштовано
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer }
+
+  schemas:
+    OrganizerEventList:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/Event" } }
+    OrganizerEventCreate:
+      type: object
+      required: [title, startsAt, venueId, minPriceCents, availableSeats]
+      properties:
+        title:          { type: string, minLength: 3, maxLength: 200 }
+        description:    { type: string, maxLength: 2000 }
+        startsAt:       { type: string, format: date-time }
+        venueId:        { type: string, format: uuid }
+        minPriceCents:  { type: integer, minimum: 0 }
+        availableSeats: { type: integer, minimum: 0 }
+    OrganizerEventUpdate:
+      type: object
+      properties:
+        title:         { type: string, minLength: 3, maxLength: 200 }
+        description:   { type: string, maxLength: 2000 }
+        startsAt:      { type: string, format: date-time }
+        minPriceCents: { type: integer, minimum: 0 }
+    RoleChange:
+      type: object
+      required: [role]
+      properties:
+        role: { type: string, enum: [user, organizer, admin] }
+    User:
+      type: object
+      required: [id, email, role]
+      properties:
+        id:    { type: string, format: uuid }
+        email: { type: string, format: email }
+        role:  { type: string, enum: [user, organizer, admin] }
+    RegisterRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email:    { type: string, format: email, maxLength: 254 }
+        password: { type: string, minLength: 10, maxLength: 128 }
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email:    { type: string, format: email, maxLength: 254 }
+        password: { type: string, minLength: 1, maxLength: 128 }
+    AuthResponse:
+      type: object
+      required: [accessToken, user]
+      properties:
+        accessToken: { type: string }
+        user:        { $ref: "#/components/schemas/User" }
+    Event:
+      type: object
+      required: [id, title, startsAt, venue, minPrice, availableSeats]
+      properties:
+        id:             { type: string, format: uuid }
+        title:          { type: string }
+        description:    { type: string }
+        startsAt:       { type: string, format: date-time }
+        venue:          { $ref: "#/components/schemas/VenueSummary" }
+        minPrice:       { $ref: "#/components/schemas/Money" }
+        availableSeats: { type: integer, minimum: 0 }
+    VenueSummary:
+      type: object
+      required: [id, name, city]
+      properties:
+        id:   { type: string, format: uuid }
+        name: { type: string }
+        city: { type: string }
+    Money:
+      type: object
+      description: Сума в мінімальних одиницях валюти (копійках)
+      required: [amount, currency]
+      properties:
+        amount:   { type: integer }
+        currency: { type: string, enum: [UAH] }
+    EventPage:
+      type: object
+      required: [items, nextCursor]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/Event" }
+        nextCursor:
+          type: [string, "null"]
+          description: Курсор наступної сторінки; null — сторінок більше немає
+    Problem:
+      type: object
+      description: RFC 9457 Problem Details
+      required: [type, title, status]
+      properties:
+        type:     { type: string }
+        title:    { type: string }
+        status:   { type: integer }
+        detail:   { type: string }
+        instance: { type: string }
+
+    OrderCreate:
+      type: object
+      required: [eventId, seatIds]
+      properties:
+        eventId: { type: string, format: uuid }
+        seatIds:
+          type: array
+          minItems: 1
+          items: { type: string, format: uuid }
+    Order:
+      type: object
+      required: [id, eventId, seatIds, status, total, createdAt]
+      properties:
+        id:        { type: string, format: uuid }
+        eventId:   { type: string, format: uuid }
+        seatIds:
+          type: array
+          items: { type: string, format: uuid }
+        status:    { type: string, enum: [pending, paid, cancelled] }
+        total:     { $ref: "#/components/schemas/Money" }
+        createdAt: { type: string, format: date-time }
+
+
+  responses:
+    InvalidCredentials:
+      description: Невірна пошта або пароль
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    BadRequest:
+      description: Некоректні параметри запиту
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+          examples:
+            invalidLimit:
+              value:
+                type: /errors/invalid-query
+                title: Некоректний параметр запиту
+                status: 400
+                detail: "Параметр limit має бути в межах 1..50"
+    NotFound:
+      description: Ресурс не знайдено
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+          examples:
+            eventNotFound:
+              value:
+                type: /errors/not-found
+                title: Подію не знайдено
+                status: 404
+    Unauthorized:
+      description: Потрібна автентифікація (401 — не вказано, хто робить запит)
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+          examples:
+            noToken:
+              value: { type: /errors/unauthorized,
+                       title: Потрібна автентифікація, status: 401 }
+    OrderNotFound:
+      description: Замовлення не знайдено або воно чуже
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+          examples:
+            orderNotFound:
+              value: { type: /errors/not-found,
+                       title: Замовлення не знайдено, status: 404 }
