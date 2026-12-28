@@ -14,5 +14,14 @@ export default defineConfig({
   server: {
     port: 5173,
     strictPort: true,
+    // сторінка й API мають бути одним сайтом, інакше SameSite=Strict cookie не надсилається
+    proxy: {
+      "/api": {
+        target: "http://127.0.0.1:3000",
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/api/, ""),
+        cookiePathRewrite: { "/auth": "/api/auth" },
+      },
+    },
   },
 });

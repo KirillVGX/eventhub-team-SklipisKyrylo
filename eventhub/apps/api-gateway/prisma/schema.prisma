@@ -1,0 +1,155 @@
+generator client {
+  provider        = "prisma-client-js"
+  // include виконується одним SQL-запитом із JOIN
+  previewFeatures = ["relationJoins"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum SeatStatus {
+  FREE
+  HELD
+  SOLD
+}
+
+enum OrderStatus {
+  PENDING
+  PAID
+  CANCELLED
+  EXPIRED
+  REFUNDED
+}
+
+enum Role {
+  USER
+  ORGANIZER
+  ADMIN
+}
+
+model User {
+  id            String         @id @default(uuid(7)) @db.Uuid
+  email         String         @unique
+  passwordHash  String? // у того, хто зайшов через Google, пароля немає
+  emailVerified Boolean        @default(false)
+  role          Role           @default(USER)
+  createdAt     DateTime       @default(now()) @db.Timestamptz(3)
+  refreshTokens RefreshToken[]
+  orders        Order[]
+  oauthAccounts OAuthAccount[]
+  organizedEvents Event[]      @relation("OrganizedEvents")
+}
+
+model OAuthAccount {
+  id              String   @id @default(uuid(7)) @db.Uuid
+  userId          String   @db.Uuid
+  provider        String
+  providerSubject String
+  createdAt       DateTime @default(now()) @db.Timestamptz(3)
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerSubject])
+  @@index([userId])
+}
+
+model RefreshToken {
+  id        String    @id @default(uuid(7)) @db.Uuid
+  userId    String    @db.Uuid
+  familyId  String    @db.Uuid
+  tokenHash String    @unique
+  expiresAt DateTime  @db.Timestamptz(3)
+  usedAt    DateTime? @db.Timestamptz(3)
+  revokedAt DateTime? @db.Timestamptz(3)
+  createdAt DateTime  @default(now()) @db.Timestamptz(3)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([familyId])
+  @@index([userId])
+}
+
+model Venue {
+  id     String  @id @default(uuid(7)) @db.Uuid
+  name   String
+  city   String
+  events Event[]
+
+  @@index([city])
+}
+
+model Event {
+  id             String    @id @default(uuid(7)) @db.Uuid
+  title          String
+  description    String?
+  startsAt       DateTime  @db.Timestamptz(3)
+  minPriceCents  Int
+  currency       String    @default("UAH") @db.Char(3)
+  availableSeats Int       @default(0)
+  cancelledAt    DateTime? @db.Timestamptz(3)
+  venueId        String    @db.Uuid
+  createdAt      DateTime  @default(now()) @db.Timestamptz(3)
+  venue          Venue     @relation(fields: [venueId], references: [id])
+  seats          Seat[]
+  orders         Order[]
+  organizerId    String    @db.Uuid
+  organizer      User      @relation("OrganizedEvents", fields: [organizerId], references: [id], onDelete: Restrict)
+
+  @@index([organizerId])
+  @@index([startsAt, id])
+  @@index([venueId])
+}
+
+model Seat {
+  id         String      @id @default(uuid(7)) @db.Uuid
+  eventId    String      @db.Uuid
+  rowLabel   String
+  number     Int
+  priceCents Int
+  status     SeatStatus  @default(FREE)
+  // до якого моменту діє резерв
+  holdExpiresAt DateTime? @db.Timestamptz(3)
+  event      Event       @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  orderItems OrderItem[]
+
+  @@unique([eventId, rowLabel, number])
+  @@index([eventId, status])
+  @@index([status, holdExpiresAt]) // під запит прибиральника
+}
+
+model Order {
+  id             String      @id @default(uuid(7)) @db.Uuid
+  userId         String      @db.Uuid
+  eventId        String      @db.Uuid
+  status         OrderStatus @default(PENDING)
+  totalCents     Int
+  currency       String      @default("UAH") @db.Char(3)
+  holdExpiresAt  DateTime    @db.Timestamptz(3)
+  idempotencyKey String?
+  createdAt      DateTime    @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime    @default(now()) @updatedAt @db.Timestamptz(3)
+  user           User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  event          Event       @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  items          OrderItem[]
+
+  // ключ унікальний у межах покупця, а не глобально
+  @@unique([userId, idempotencyKey])
+  @@index([status, holdExpiresAt])
+  @@index([userId, createdAt])
+  @@index([eventId, status])
+}
+
+// Ціна зберігається на момент покупки. Одне місце — не більше одного ДІЙСНОГО замовлення:
+// частковий унікальний індекс OrderItem_seatId_key (WHERE "releasedAt" IS NULL) створює міграція,
+// бо Prisma такого в схемі описати не вміє.
+model OrderItem {
+  id         String    @id @default(uuid(7)) @db.Uuid
+  orderId    String    @db.Uuid
+  seatId     String    @db.Uuid
+  priceCents Int
+  releasedAt DateTime? @db.Timestamptz(3) // коли позиція перестала тримати місце
+  order      Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  seat       Seat      @relation(fields: [seatId], references: [id], onDelete: Cascade)
+
+  @@index([orderId])
+}
