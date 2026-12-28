@@ -8,6 +8,7 @@ import { env } from "./config/env";
 async function bootstrap(): Promise<void> {
   const app = await NestFactory.create(AppModule, { bufferLogs: true });
   app.useLogger(app.get(Logger));
+  app.enableShutdownHooks();
   app.useGlobalPipes(new ZodValidationPipe());
 
   // Дозволяємо запити з dev-сервера Vite.

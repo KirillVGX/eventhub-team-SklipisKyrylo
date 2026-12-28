@@ -9,6 +9,7 @@ import {
   OrderNotFound,
   RequestValidationFailed,
   SeatAlreadyHeld,
+  SeatNotFound,
   ValidationIssue,
 } from "./domain-errors";
 
@@ -36,6 +37,9 @@ export function toProblem(err: unknown): ProblemBody {
   }
   if (err instanceof OrderNotFound) {
     return { type: "/errors/not-found", title: "Замовлення не знайдено", status: 404, detail: err.message };
+  }
+  if (err instanceof SeatNotFound) {
+    return { type: "/errors/not-found", title: "Місце не знайдено", status: 404, detail: err.message };
   }
   if (err instanceof SeatAlreadyHeld) {
     return { type: "/errors/seat-held", title: "Місце вже утримується", status: 409, detail: err.message };

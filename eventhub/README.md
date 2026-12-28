@@ -137,6 +137,14 @@ pnpm --filter api-gateway dev
 node apps/api-gateway/scripts/walk-catalog.mjs
 ```
 
+## База даних
+
+```bash
+docker compose up -d db
+cp apps/api-gateway/.env.example apps/api-gateway/.env
+pnpm --filter @eventhub/api-gateway db:reset   # міграції та сиди
+```
+
 ## Перевірка бекенду
 
 ```bash

@@ -1,7 +1,9 @@
 import { Injectable } from "@nestjs/common";
-import type { Event } from "@eventhub/contracts";
+import type { Prisma } from "@prisma/client";
+import { eventIdParam, type Event } from "@eventhub/contracts";
+import { InvalidCursor } from "../common/problem/domain-errors";
+import { PrismaService } from "../prisma/prisma.service";
 import type { CursorPosition } from "./cursor";
-import { CANCELLED_EVENT_IDS, EVENTS } from "./seed";
 
 export interface FindParams {
   city?: string;
@@ -12,48 +14,63 @@ export interface FindParams {
   limit: number;
 }
 
-const byStartThenId = (a: Event, b: Event): number => {
-  if (a.startsAt !== b.startsAt) return a.startsAt < b.startsAt ? -1 : 1;
-  return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
-};
+type EventRow = Prisma.EventGetPayload<{ include: { venue: true } }>;
 
-const lower = (s: string) => s.toLocaleLowerCase("uk");
+// Рядок таблиці — це не об'єкт домену: гроші, час і null перекладаються тут.
+function toEvent(row: EventRow): Event {
+  return {
+    id: row.id,
+    title: row.title,
+    description: row.description ?? undefined,
+    startsAt: row.startsAt.toISOString(),
+    venue: { id: row.venue.id, name: row.venue.name, city: row.venue.city },
+    minPrice: { amount: row.minPriceCents, currency: row.currency.trim() as "UAH" },
+    availableSeats: row.availableSeats,
+  };
+}
+
+function afterCursor(after: CursorPosition): Prisma.EventWhereInput {
+  // нечитабельний id інакше дійшов би до бази й перетворився на 500
+  if (!eventIdParam.safeParse({ eventId: after.id }).success) throw new InvalidCursor(after.id);
+  const startsAt = new Date(after.startsAt);
+  return { OR: [{ startsAt: { gt: startsAt } }, { startsAt, id: { gt: after.id } }] };
+}
 
 @Injectable()
 export class EventRepository {
-  private readonly events: Event[] = [...EVENTS].sort(byStartThenId);
+  constructor(private readonly prisma: PrismaService) {}
 
   async find(params: FindParams): Promise<Event[]> {
-    let rows = this.events;
-    if (params.city) {
-      const needle = lower(params.city);
-      rows = rows.filter((e) => lower(e.venue.city) === needle);
-    }
-    if (params.q) {
-      const needle = lower(params.q);
-      rows = rows.filter((e) => lower(e.title).includes(needle));
-    }
-    if (params.from) {
-      const min = `${params.from}T00:00:00Z`;
-      rows = rows.filter((e) => e.startsAt >= min);
-    }
-    if (params.to) {
-      const max = `${params.to}T23:59:59Z`;
-      rows = rows.filter((e) => e.startsAt <= max);
-    }
-    if (params.after) {
-      const { startsAt, id } = params.after;
-      rows = rows.filter((e) => e.startsAt > startsAt || (e.startsAt === startsAt && e.id > id));
-    }
-    // на один рядок більше, ніж просили, щоб дізнатися, чи є наступна сторінка
-    return rows.slice(0, params.limit + 1);
+    const startsAt: Prisma.DateTimeFilter = {};
+    if (params.from) startsAt.gte = new Date(`${params.from}T00:00:00Z`);
+    if (params.to) startsAt.lte = new Date(`${params.to}T23:59:59.999Z`);
+
+    const rows = await this.prisma.event.findMany({
+      relationLoadStrategy: "join",
+      where: {
+        ...(params.city ? { venue: { city: { equals: params.city, mode: "insensitive" } } } : {}),
+        ...(params.q ? { title: { contains: params.q, mode: "insensitive" } } : {}),
+        ...(params.from || params.to ? { startsAt } : {}),
+        ...(params.after ? afterCursor(params.after) : {}),
+      },
+      orderBy: [{ startsAt: "asc" }, { id: "asc" }],
+      take: params.limit + 1,
+      include: { venue: true },
+    });
+    return rows.map(toEvent);
   }
 
   async byId(id: string): Promise<Event | undefined> {
-    return this.events.find((e) => e.id === id);
+    const row = await this.prisma.event.findUnique({
+      relationLoadStrategy: "join",
+      where: { id },
+      include: { venue: true },
+    });
+    return row ? toEvent(row) : undefined;
   }
 
   async isCancelled(id: string): Promise<boolean> {
-    return CANCELLED_EVENT_IDS.has(id);
+    const row = await this.prisma.event.findUnique({ where: { id }, select: { cancelledAt: true } });
+    return row?.cancelledAt != null;
   }
 }

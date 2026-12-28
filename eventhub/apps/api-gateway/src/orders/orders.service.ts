@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import { Injectable } from "@nestjs/common";
 import type { Order, OrderCreateInput } from "@eventhub/contracts";
 import { CatalogService } from "../catalog/catalog.service";
@@ -6,7 +5,6 @@ import {
   EventCancelled,
   OrderAlreadyCancelled,
   OrderNotFound,
-  SeatAlreadyHeld,
 } from "../common/problem/domain-errors";
 import { OrderRepository, StoredOrder } from "./order.repository";
 
@@ -23,22 +21,7 @@ export class OrdersService {
     const event = await this.catalog.getOne(input.eventId);
     if (await this.catalog.isCancelled(event.id)) throw new EventCancelled(event.id);
 
-    const seatIds = [...new Set(input.seatIds)];
-    for (const seatId of seatIds) {
-      if (await this.orders.isSeatHeld(event.id, seatId)) throw new SeatAlreadyHeld(seatId);
-    }
-
-    const order: StoredOrder = {
-      id: randomUUID(),
-      ownerId,
-      eventId: event.id,
-      seatIds,
-      status: "pending",
-      total: { amount: event.minPrice.amount * seatIds.length, currency: event.minPrice.currency },
-      createdAt: new Date().toISOString(),
-    };
-    await this.orders.save(order);
-    return toOrder(order);
+    return toOrder(await this.orders.createHolding(ownerId, event.id, [...new Set(input.seatIds)]));
   }
 
   async getOne(ownerId: string, orderId: string): Promise<Order> {
@@ -46,10 +29,9 @@ export class OrdersService {
   }
 
   async cancel(ownerId: string, orderId: string): Promise<Order> {
-    const order = await this.findOwn(ownerId, orderId);
-    if (order.status === "cancelled") throw new OrderAlreadyCancelled(orderId);
-    const cancelled: StoredOrder = { ...order, status: "cancelled" };
-    await this.orders.save(cancelled);
+    await this.findOwn(ownerId, orderId);
+    const cancelled = await this.orders.cancel(orderId);
+    if (!cancelled) throw new OrderAlreadyCancelled(orderId);
     return toOrder(cancelled);
   }
 
