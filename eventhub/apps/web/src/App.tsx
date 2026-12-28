@@ -2,9 +2,12 @@ import { Link, Route, Routes } from "react-router-dom";
 import { LoginPage } from "./features/auth/LoginPage";
 import { MePage } from "./features/auth/MePage";
 import { RequireAuth } from "./features/auth/RequireAuth";
+import { RequireRole } from "./features/auth/RequireRole";
 import { UserMenu } from "./features/auth/UserMenu";
 import { CatalogPage } from "./features/catalog/CatalogPage";
 import { EventPage } from "./features/event/EventPage";
+import { EditEventPage } from "./features/organizer/EditEventPage";
+import { OrganizerPage } from "./features/organizer/OrganizerPage";
 
 export function App() {
   return (
@@ -27,6 +30,22 @@ export function App() {
             <RequireAuth>
               <MePage />
             </RequireAuth>
+          }
+        />
+        <Route
+          path="/organizer"
+          element={
+            <RequireRole roles={["organizer", "admin"]}>
+              <OrganizerPage />
+            </RequireRole>
+          }
+        />
+        <Route
+          path="/organizer/events/:eventId"
+          element={
+            <RequireRole roles={["organizer", "admin"]}>
+              <EditEventPage />
+            </RequireRole>
           }
         />
       </Routes>

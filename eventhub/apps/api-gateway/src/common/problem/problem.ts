@@ -2,6 +2,14 @@ import { HttpException } from "@nestjs/common";
 import type { Problem } from "@eventhub/contracts";
 import {
   AuthenticationRequired,
+  Forbidden,
+  VenueNotFound,
+  UserNotFound,
+  OAuthNotConfigured,
+  OAuthStateMismatch,
+  OAuthEmailNotVerified,
+  AccountExistsWithPassword,
+  GoogleAlreadyLinked,
   EmailTaken,
   EventCancelled,
   EventNotFound,
@@ -43,6 +51,30 @@ export function toProblem(err: unknown): ProblemBody {
   }
   if (err instanceof InvalidRefreshToken) {
     return { type: "/errors/invalid-refresh-token", title: "Сесію завершено", status: 401, detail: err.message };
+  }
+  if (err instanceof Forbidden) {
+    return { type: "/errors/forbidden", title: "Доступ заборонено", status: 403, detail: err.message };
+  }
+  if (err instanceof VenueNotFound) {
+    return { type: "/errors/venue-not-found", title: "Майданчик не знайдено", status: 422, detail: err.message };
+  }
+  if (err instanceof UserNotFound) {
+    return { type: "/errors/not-found", title: "Користувача не знайдено", status: 404, detail: err.message };
+  }
+  if (err instanceof OAuthNotConfigured) {
+    return { type: "/errors/oauth-not-configured", title: "Вхід через Google не налаштовано", status: 503, detail: err.message };
+  }
+  if (err instanceof OAuthStateMismatch) {
+    return { type: "/errors/oauth-state-mismatch", title: "Сеанс входу недійсний", status: 400, detail: err.message };
+  }
+  if (err instanceof OAuthEmailNotVerified) {
+    return { type: "/errors/oauth-email-not-verified", title: "Пошту не підтверджено", status: 403, detail: err.message };
+  }
+  if (err instanceof AccountExistsWithPassword) {
+    return { type: "/errors/account-exists-with-password", title: "Пошта вже зареєстрована з паролем", status: 409, detail: err.message };
+  }
+  if (err instanceof GoogleAlreadyLinked) {
+    return { type: "/errors/google-already-linked", title: "Google-акаунт уже зайнятий", status: 409, detail: err.message };
   }
   if (err instanceof EventNotFound) {
     return { type: "/errors/not-found", title: "Подію не знайдено", status: 404, detail: err.message };

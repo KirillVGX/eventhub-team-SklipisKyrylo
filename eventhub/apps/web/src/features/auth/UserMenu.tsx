@@ -9,6 +9,7 @@ export function UserMenu() {
     <nav className="user-menu">
       {user ? (
         <>
+          {user.role !== "user" && <Link to="/organizer">Кабінет організатора</Link>}
           <Link to="/me">{user.email}</Link>
           <button onClick={() => void signOut()}>Вийти</button>
         </>

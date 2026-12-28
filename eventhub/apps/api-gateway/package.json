@@ -25,6 +25,7 @@
     "argon2": "^0.45.3",
     "cookie-parser": "^1.4.7",
     "dotenv": "^17.0.0",
+    "google-auth-library": "^11.4.1",
     "nestjs-pino": "^4.4.0",
     "pino": "^9.5.0",
     "pino-http": "^10.3.0",

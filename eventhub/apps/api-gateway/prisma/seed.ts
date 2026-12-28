@@ -42,18 +42,25 @@ const SEATS_PER_EVENT = 89;
 
 // демонстраційні облікові записи лише для локальної бази
 const DEMO_PASSWORD = "eventhub-demo-2026";
+const uid = (n: number) => `018f2c1e-0e00-7c3d-9e1f-00000000000${n}`;
 const DEMO_USERS = [
-  { id: "018f2c1e-0e00-7c3d-9e1f-000000000001", email: "student@example.com" },
-  { id: "018f2c1e-0e00-7c3d-9e1f-000000000002", email: "seed-buyer@example.com" },
+  { id: uid(1), email: "student@example.com", role: "USER" as const },
+  { id: uid(3), email: "organizer@example.com", role: "ORGANIZER" as const },
+  { id: uid(4), email: "organizer2@example.com", role: "ORGANIZER" as const },
+  { id: uid(5), email: "admin@example.com", role: "ADMIN" as const },
 ];
-const BUYER = DEMO_USERS[1]!.id;
 
 async function main(): Promise<void> {
   for (const u of DEMO_USERS) {
     // сіль випадкова: однаковий пароль дає різні хеші
     const passwordHash = await argon2.hash(DEMO_PASSWORD, { type: argon2.argon2id, memoryCost: 65536, timeCost: 3 });
-    await prisma.user.upsert({ where: { email: u.email }, update: { passwordHash }, create: { ...u, passwordHash } });
+    await prisma.user.upsert({ where: { email: u.email }, update: { passwordHash, role: u.role }, create: { ...u, passwordHash } });
   }
+
+  // користувачі створюються раніше за події: події посилаються на організатора
+  const byEmail = async (email: string) => (await prisma.user.findUniqueOrThrow({ where: { email } })).id;
+  const organizers = [await byEmail("organizer@example.com"), await byEmail("organizer2@example.com")];
+  const buyer = await byEmail("student@example.com");
 
   for (const v of VENUES) {
     await prisma.venue.upsert({ where: { id: v.id }, update: v, create: v });
@@ -69,6 +76,7 @@ async function main(): Promise<void> {
       title,
       startsAt: new Date(startsAt),
       venueId,
+      organizerId: organizers[index < 5 ? 0 : 1]!,
       minPriceCents: price,
       availableSeats: id === FESTIVAL ? 500 : SEATS_PER_EVENT,
       cancelledAt: id === CANCELLED ? new Date("2026-10-01T00:00:00Z") : null,
@@ -94,7 +102,7 @@ async function main(): Promise<void> {
     const ids = Array.from({ length: count }, (_, i) => seatId(index, 80 + i));
     await prisma.order.create({
       data: {
-        userId: BUYER,
+        userId: buyer,
         eventId,
         status: "PAID",
         seats: { create: ids.map((id) => ({ seatId: id, priceCents: price })) },
@@ -105,7 +113,7 @@ async function main(): Promise<void> {
   }
 
   console.log(
-    `Створено ${await prisma.venue.count()} майданчиків, ${await prisma.event.count()} подій, ${await prisma.seat.count()} місце`,
+    `Створено ${await prisma.venue.count()} майданчиків, ${await prisma.event.count()} подій, ${await prisma.seat.count()} місць, ${await prisma.user.count()} користувачі`,
   );
 }
 

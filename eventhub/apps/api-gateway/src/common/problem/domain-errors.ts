@@ -83,3 +83,51 @@ export class SeatNotFound extends DomainError {
     super(`Місце ${seatId} не належить цій події`);
   }
 }
+
+export class Forbidden extends DomainError {
+  constructor() {
+    super("Недостатньо прав");
+  }
+}
+
+export class VenueNotFound extends DomainError {
+  constructor(readonly venueId: string) {
+    super("Майданчик з таким ідентифікатором не існує");
+  }
+}
+
+export class UserNotFound extends DomainError {
+  constructor(readonly userId: string) {
+    super("Користувача не знайдено");
+  }
+}
+
+export class OAuthNotConfigured extends DomainError {
+  constructor() {
+    super("Вхід через Google не налаштовано");
+  }
+}
+
+export class OAuthStateMismatch extends DomainError {
+  constructor() {
+    super("Сеанс входу недійсний");
+  }
+}
+
+export class OAuthEmailNotVerified extends DomainError {
+  constructor() {
+    super("Google не підтвердив пошту");
+  }
+}
+
+export class AccountExistsWithPassword extends DomainError {
+  constructor() {
+    super("Ця пошта вже зареєстрована з паролем");
+  }
+}
+
+export class GoogleAlreadyLinked extends DomainError {
+  constructor() {
+    super("Цей Google-акаунт прив'язаний до іншого користувача");
+  }
+}

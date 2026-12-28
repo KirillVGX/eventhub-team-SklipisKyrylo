@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { Module } from "@nestjs/common";
 import { APP_FILTER } from "@nestjs/core";
 import { LoggerModule } from "nestjs-pino";
+import { AdminModule } from "./admin/admin.module";
 import { AuthModule } from "./auth/auth.module";
 import { CatalogModule } from "./catalog/catalog.module";
 import { ProblemFilter } from "./common/problem/problem.filter";
@@ -9,6 +10,7 @@ import { env } from "./config/env";
 import { FavoritesModule } from "./favorites/favorites.module";
 import { HealthModule } from "./health/health.module";
 import { OrdersModule } from "./orders/orders.module";
+import { OrganizerModule } from "./organizer/organizer.module";
 import { PrismaModule } from "./prisma/prisma.module";
 
 @Module({
@@ -34,6 +36,8 @@ import { PrismaModule } from "./prisma/prisma.module";
     AuthModule,
     CatalogModule,
     OrdersModule,
+    OrganizerModule,
+    AdminModule,
     FavoritesModule,
   ],
   providers: [{ provide: APP_FILTER, useClass: ProblemFilter }],

@@ -17,7 +17,7 @@ export interface FindParams {
 type EventRow = Prisma.EventGetPayload<{ include: { venue: true } }>;
 
 // Рядок таблиці — це не об'єкт домену: гроші, час і null перекладаються тут.
-function toEvent(row: EventRow): Event {
+export function toEvent(row: EventRow): Event {
   return {
     id: row.id,
     title: row.title,

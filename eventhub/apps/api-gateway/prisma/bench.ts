@@ -13,6 +13,7 @@ async function clean(): Promise<void> {
 
 async function fill(): Promise<void> {
   const started = Date.now();
+  const { id: organizerId } = await prisma.user.findFirstOrThrow({ where: { role: "ADMIN" } });
   const venue = { id: VENUE_ID, name: "Bench", city: "Bench" };
   await prisma.venue.upsert({ where: { id: VENUE_ID }, update: venue, create: venue });
   const base = Date.parse("2027-01-01T00:00:00Z");
@@ -23,6 +24,7 @@ async function fill(): Promise<void> {
         startsAt: new Date(base + Math.floor(Math.random() * 365 * 86_400_000)),
         minPriceCents: 10000,
         venueId: VENUE_ID,
+        organizerId,
       })),
     });
   }

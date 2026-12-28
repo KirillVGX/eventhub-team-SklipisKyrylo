@@ -4,7 +4,13 @@ import { z } from "zod";
 // Виконується під час імпорту, тобто раніше, ніж Nest піднімає модулі.
 loadDotenv();
 
+// порожній рядок із .env.example означає «не налаштовано»
+const optional = z.string().optional().transform((v) => v || undefined);
+
 const envSchema = z.object({
+  GOOGLE_CLIENT_ID: optional,
+  GOOGLE_CLIENT_SECRET: optional,
+  GOOGLE_REDIRECT_URI: z.string().url().default("http://localhost:5173/api/auth/google/callback"),
   // секрет підпису access-токенів живе лише в .env
   JWT_ACCESS_SECRET: z.string().min(32, "щонайменше 32 символи"),
   JWT_ACCESS_TTL_SECONDS: z.coerce.number().int().positive().default(900),

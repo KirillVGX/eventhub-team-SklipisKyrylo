@@ -14,6 +14,11 @@ export const authKeys = {
   me: ["me"] as const,
 };
 
+export const organizerKeys = {
+  all: ["organizer", "events"] as const,
+  detail: (eventId: string) => ["organizer", "events", eventId] as const,
+};
+
 export const favoriteKeys = {
   all: ["favorites"] as const,
 };

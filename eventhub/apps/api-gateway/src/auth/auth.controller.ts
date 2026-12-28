@@ -17,6 +17,10 @@ const cookieOptions: CookieOptions = {
   path: "/auth",
 };
 
+export function setRefreshCookie(res: Response, token: string): void {
+  res.cookie(COOKIE, token, { ...cookieOptions, maxAge: REFRESH_TTL_MS });
+}
+
 interface Session {
   accessToken: string;
   refreshToken: string;
@@ -74,7 +78,7 @@ export class AuthController {
 
   /** Refresh-токен іде лише в cookie, у тіло відповіді не потрапляє. */
   private respond(res: Response, { accessToken, refreshToken, user }: Session) {
-    res.cookie(COOKIE, refreshToken, { ...cookieOptions, maxAge: REFRESH_TTL_MS });
+    setRefreshCookie(res, refreshToken);
     return { accessToken, user: toUserDto(user) };
   }
 }
